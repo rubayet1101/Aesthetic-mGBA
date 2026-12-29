@@ -41,42 +41,40 @@ jobs:
       - name: Inject Auto-Load Dark Theme into src/platform/qt/main.cpp
         run: |
           python3 - << 'EOF'
+          import re
           from pathlib import Path
 
           main_cpp = Path("src/platform/qt/main.cpp")
           text = main_cpp.read_text(encoding="utf-8")
 
-          include_snippet = '#include <QFile>\n#include <QDir>\n'
+          include_snippet = '#include <QFile>\n#include <QCoreApplication>\n'
           if '#include <QFile>' not in text:
               text = include_snippet + text
 
-          inject_code = '''
+          match = re.search(
+              r'(\b(?:Q[A-Za-z]*Application|GBAApp)\s+(\w+)\s*\([^;]*\)\s*;)',
+              text
+          )
+          if match:
+              app_var = match.group(2)
+              inject_code = f'''
               // Auto-load built-in custom_dark.qss next to mGBA.exe
-              {
+              {{
                   QFile darkTheme(QCoreApplication::applicationDirPath() + "/custom_dark.qss");
-                  if (darkTheme.open(QFile::ReadOnly | QFile::Text)) {
-                      application.setStyleSheet(QString::fromUtf8(darkTheme.readAll()));
-                  }
-              }
+                  if (darkTheme.open(QFile::ReadOnly | QFile::Text)) {{
+                      {app_var}.setStyleSheet(QString::fromUtf8(darkTheme.readAll()));
+                  }}
+              }}
           '''
-
-          target_markers = [
-              "application.setApplicationName(",
-              "QGBA::Application application(",
-          ]
-          injected = False
-          for marker in target_markers:
-              if marker in text:
-                  idx = text.find(";", text.find(marker)) + 1
-                  text = text[:idx] + "\n" + inject_code + text[idx:]
-                  injected = True
-                  break
-
-          if not injected:
-              raise RuntimeError("Could not find injection point in src/platform/qt/main.cpp")
-
-          main_cpp.write_text(text, encoding="utf-8")
-          print("Successfully patched src/platform/qt/main.cpp")
+              idx = match.end()
+              text = text[:idx] + "\n" + inject_code + text[idx:]
+              main_cpp.write_text(text, encoding="utf-8")
+              print(f"Successfully patched src/platform/qt/main.cpp using app variable '{app_var}'")
+          else:
+              print("--- START OF main.cpp FOR DEBUGGING ---")
+              print(text)
+              print("--- END OF main.cpp ---")
+              raise RuntimeError("Could not find QApplication/GBAApp instantiation in src/platform/qt/main.cpp")
           EOF
 
       - name: Configure and Build mGBA
