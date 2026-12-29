@@ -78,16 +78,30 @@ jobs:
               raise RuntimeError("Could not find QApplication/GBAApp instantiation in src/platform/qt/main.cpp")
           EOF
 
-      - name: Configure and Build mGBA
+      - name: Configure and Build mGBA (No LTO, Static libmgba)
         run: |
           mkdir -p build
           cd build
           cmake .. -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF \
+            -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG -fno-lto" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG -fno-lto" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fno-lto" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-fno-lto" \
+            -DBUILD_LTO=OFF \
+            -DENABLE_LTO=OFF \
+            -DUSE_LTO=OFF \
+            -DBUILD_SHARED=OFF \
+            -DBUILD_STATIC=ON \
             -DBUILD_QT=ON \
             -DUSE_QT6=ON \
             -DBUILD_SDL=ON \
             -DSKIP_LIBRARY=OFF
+          if grep -q -- '-flto' build.ninja; then
+            echo "Stripping remaining -flto flags from build.ninja"
+            sed -i -E 's/(^|[[:space:]])-flto([^[:space:]]*)//g' build.ninja
+          fi
           ninja
 
       - name: Package Executable, DLLs & Dark Theme
@@ -137,6 +151,18 @@ jobs:
           fi
 
           ls -la dist/
+
+      - name: Verify Startup (No Pseudo-Relocation Crash)
+        run: |
+          WIN_SYS=$(cygpath -u "$SYSTEMROOT")
+          rc=0
+          PATH="$PWD/dist:$WIN_SYS/System32:$WIN_SYS:/usr/bin" timeout -k 2 5 ./dist/mGBA.exe --version >smoke_out.txt 2>smoke_err.txt || rc=$?
+          echo "Smoke test exit code: $rc"
+          cat smoke_out.txt smoke_err.txt || true
+          if grep -Eqi "pseudo relocation|Mingw-w64 runtime failure" smoke_err.txt; then
+            echo "ERROR: Built mGBA.exe still triggers a MinGW pseudo-relocation failure!"
+            exit 1
+          fi
 
       - name: Upload mGBA Dark-Mode Windows Build
         uses: actions/upload-artifact@v4
