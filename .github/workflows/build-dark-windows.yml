@@ -32,6 +32,7 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-base
             mingw-w64-ucrt-x86_64-qt6-multimedia
             mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-libepoxy
             mingw-w64-ucrt-x86_64-libpng
             mingw-w64-ucrt-x86_64-libzip
             mingw-w64-ucrt-x86_64-zlib
@@ -92,11 +93,21 @@ jobs:
       - name: Package Executable, DLLs & Dark Theme
         run: |
           mkdir -p dist
-          cp build/qt/mgba-qt.exe dist/mGBA.exe
+          if [ -f build/qt/mGBA.exe ]; then
+            cp build/qt/mGBA.exe dist/mGBA.exe
+          else
+            cp build/qt/mgba-qt.exe dist/mGBA.exe
+          fi
           cp src/platform/qt/res/custom_dark.qss dist/custom_dark.qss
           windeployqt6 --no-translations --compiler-runtime dist/mGBA.exe || true
 
+          if [ -d /ucrt64/share/qt6/plugins/platforms ] && [ ! -d dist/platforms ]; then
+            cp -r /ucrt64/share/qt6/plugins/platforms dist/
+          fi
           ldd dist/mGBA.exe | grep '/ucrt64/bin/' | awk '{print $3}' | xargs -I {} cp -n {} dist/ || true
+          if [ -f dist/platforms/qwindows.dll ]; then
+            ldd dist/platforms/qwindows.dll | grep '/ucrt64/bin/' | awk '{print $3}' | xargs -I {} cp -n {} dist/ || true
+          fi
 
       - name: Upload mGBA Dark-Mode Windows Build
         uses: actions/upload-artifact@v4
