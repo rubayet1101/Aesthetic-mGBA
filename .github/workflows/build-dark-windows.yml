@@ -1,0 +1,107 @@
+name: Build Dark-Mode mGBA (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - main
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up MSYS2 (MINGW64)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git
+            base-devel
+            mingw-w64-x86_64-toolchain
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-qt6-base
+            mingw-w64-x86_64-qt6-multimedia
+            mingw-w64-x86_64-SDL2
+            mingw-w64-x86_64-libpng
+            mingw-w64-x86_64-libzip
+            mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-sqlite3
+            mingw-w64-x86_64-ffmpeg
+
+      - name: Inject Auto-Load Dark Theme into src/platform/qt/main.cpp
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+
+          main_cpp = Path("src/platform/qt/main.cpp")
+          text = main_cpp.read_text(encoding="utf-8")
+
+          include_snippet = '#include <QFile>\n#include <QDir>\n'
+          if '#include <QFile>' not in text:
+              text = include_snippet + text
+
+          inject_code = '''
+              // Auto-load built-in custom_dark.qss next to mGBA.exe
+              {
+                  QFile darkTheme(QCoreApplication::applicationDirPath() + "/custom_dark.qss");
+                  if (darkTheme.open(QFile::ReadOnly | QFile::Text)) {
+                      application.setStyleSheet(QString::fromUtf8(darkTheme.readAll()));
+                  }
+              }
+          '''
+
+          target_markers = [
+              "application.setApplicationName(",
+              "QGBA::Application application(",
+          ]
+          injected = False
+          for marker in target_markers:
+              if marker in text:
+                  idx = text.find(";", text.find(marker)) + 1
+                  text = text[:idx] + "\n" + inject_code + text[idx:]
+                  injected = True
+                  break
+
+          if not injected:
+              raise RuntimeError("Could not find injection point in src/platform/qt/main.cpp")
+
+          main_cpp.write_text(text, encoding="utf-8")
+          print("Successfully patched src/platform/qt/main.cpp")
+          EOF
+
+      - name: Configure and Build mGBA
+        run: |
+          mkdir -p build
+          cd build
+          cmake .. -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_QT=ON \
+            -DUSE_QT6=ON \
+            -DBUILD_SDL=ON \
+            -DSKIP_LIBRARY=OFF
+          ninja
+
+      - name: Package Executable, DLLs & Dark Theme
+        run: |
+          mkdir -p dist
+          cp build/qt/mgba-qt.exe dist/mGBA.exe
+          cp src/platform/qt/res/custom_dark.qss dist/custom_dark.qss
+          windeployqt6 --no-translations --compiler-runtime dist/mGBA.exe || true
+
+          ldd dist/mGBA.exe | grep '/mingw64/bin/' | awk '{print $3}' | xargs -I {} cp -n {} dist/ || true
+
+      - name: Upload mGBA Dark-Mode Windows Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: mGBA-Dark-Windows
+          path: dist/
