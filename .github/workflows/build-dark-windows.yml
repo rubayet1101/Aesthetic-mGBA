@@ -18,25 +18,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up MSYS2 (MINGW64)
+      - name: Set up MSYS2 (UCRT64)
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
             git
             base-devel
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-qt6-base
-            mingw-w64-x86_64-qt6-multimedia
-            mingw-w64-x86_64-SDL2
-            mingw-w64-x86_64-libpng
-            mingw-w64-x86_64-libzip
-            mingw-w64-x86_64-zlib
-            mingw-w64-x86_64-sqlite3
-            mingw-w64-x86_64-ffmpeg
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-multimedia
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-libzip
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-ffmpeg
 
       - name: Inject Auto-Load Dark Theme into src/platform/qt/main.cpp
         run: |
@@ -98,7 +98,7 @@ jobs:
           cp src/platform/qt/res/custom_dark.qss dist/custom_dark.qss
           windeployqt6 --no-translations --compiler-runtime dist/mGBA.exe || true
 
-          ldd dist/mGBA.exe | grep '/mingw64/bin/' | awk '{print $3}' | xargs -I {} cp -n {} dist/ || true
+          ldd dist/mGBA.exe | grep '/ucrt64/bin/' | awk '{print $3}' | xargs -I {} cp -n {} dist/ || true
 
       - name: Upload mGBA Dark-Mode Windows Build
         uses: actions/upload-artifact@v4
